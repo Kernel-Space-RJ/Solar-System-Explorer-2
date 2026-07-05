@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>The Solar System — 3D</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<style>
+  :root{
+    --bg:#0a0d16; --bg-panel:#0f1320; --bg-panel-2:#141a2b;
+    --ink:#ece9e2; --ink-dim:#8a8fa3; --line:#242a3c; --gold:#e3a857;
+    --mercury:#a9a6a0; --venus:#e8c07d; --earth:#5fa8c9; --mars:#c1633b;
+    --jupiter:#d9a066; --saturn:#e0c089; --uranus:#7fc7c4; --neptune:#6d84e0; --sun:#f4b860;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;}
+  body{
+    background:
+      radial-gradient(1200px 800px at 15% -10%, #151b2c 0%, transparent 60%),
+      radial-gradient(900px 700px at 100% 100%, #131828 0%, transparent 55%),
+      var(--bg);
+    color:var(--ink); font-family:'IBM Plex Sans', sans-serif; min-height:100vh;
+  }
+  .wrap{max-width:1320px; margin:0 auto; padding:40px 28px 80px;}
+  header{
+    display:flex; justify-content:space-between; align-items:flex-end; gap:24px;
+    border-bottom:1px solid var(--line); padding-bottom:24px; margin-bottom:8px; flex-wrap:wrap;
+  }
+  .eyebrow{ font-family:'IBM Plex Mono', monospace; font-size:11px; letter-spacing:.18em; text-transform:uppercase; color:var(--gold); margin:0 0 10px; }
+  h1{ font-family:'Fraunces', serif; font-optical-sizing:auto; font-weight:500; font-size:clamp(32px,4.4vw,54px); line-height:1.02; margin:0; letter-spacing:-0.01em; }
+  header p{ max-width:360px; color:var(--ink-dim); font-size:14.5px; line-height:1.55; margin:0 0 4px; }
+  .scale-note{ font-family:'IBM Plex Mono', monospace; font-size:11px; color:var(--ink-dim); letter-spacing:.02em; margin:18px 0 0; opacity:.8; }
+  .scale-note span{ color:var(--gold); }
+
+  .stage{ display:grid; grid-template-columns:1.6fr 1fr; gap:28px; margin-top:32px; align-items:stretch; }
+  @media (max-width:960px){ .stage{grid-template-columns:1fr;} }
+
+  .scene-frame{
+    position:relative; background:#05060a; border:1px solid var(--line); border-radius:6px;
+    overflow:hidden; aspect-ratio:4/3; min-height:460px;
+  }
+  #canvas-holder{ position:absolute; inset:0; cursor:grab; }
+  #canvas-holder:active{ cursor:grabbing; }
+  canvas{ display:block; width:100%; height:100%; }
+
+  .hint{
+    position:absolute; left:14px; bottom:12px; font-family:'IBM Plex Mono', monospace;
+    font-size:10px; color:var(--ink-dim); letter-spacing:.03em; pointer-events:none;
+  }
+  .controls-bar{
+    position:absolute; top:12px; right:12px; display:flex; align-items:center; gap:10px;
+    background:#0000004d; backdrop-filter:blur(6px); border:1px solid var(--line);
+    border-radius:20px; padding:7px 14px;
+  }
+  .controls-bar button{
+    background:none; border:none; color:var(--ink); font-family:'IBM Plex Mono', monospace;
+    font-size:11px; cursor:pointer; padding:2px 4px;
+  }
+  .controls-bar button:hover{ color:var(--gold); }
+  .controls-bar label{ font-family:'IBM Plex Mono', monospace; font-size:10px; color:var(--ink-dim); display:flex; align-items:center; gap:6px; }
+  .controls-bar input[type=range]{ width:70px; accent-color:var(--gold); }
+
+  .loading{
+    position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
+    font-family:'IBM Plex Mono', monospace; font-size:12px; color:var(--ink-dim); letter-spacing:.06em;
+  }
+
+  .panel{
+    background:linear-gradient(180deg, var(--bg-panel), var(--bg-panel-2)); border:1px solid var(--line);
+    border-radius:6px; padding:26px 26px 22px; display:flex; flex-direction:column; min-height:460px;
+  }
+  .panel-eyebrow{ font-family:'IBM Plex Mono', monospace; font-size:10.5px; letter-spacing:.14em; text-transform:uppercase; color:var(--accent, var(--gold)); margin:0 0 6px; }
+  .panel h2{ font-family:'Fraunces', serif; font-weight:500; font-size:30px; margin:0 0 4px; letter-spacing:-0.01em; }
+  .stat-grid{ display:grid; grid-template-columns:1fr 1fr; gap:10px 18px; margin-bottom:18px; padding-bottom:18px; border-bottom:1px solid var(--line); }
+  .stat{ display:flex; flex-direction:column; gap:2px; }
+  .stat .label{ font-family:'IBM Plex Mono', monospace; font-size:10px; color:var(--ink-dim); text-transform:uppercase; letter-spacing:.06em; }
+  .stat .value{ font-family:'IBM Plex Mono', monospace; font-size:13.5px; color:var(--ink); }
+  .desc{ font-size:14px; line-height:1.65; color:#c9c7c0; margin:0 0 18px; }
+  .moons-title{ font-family:'IBM Plex Mono', monospace; font-size:10.5px; letter-spacing:.1em; text-transform:uppercase; color:var(--ink-dim); margin:0 0 10px; }
+  .moon-list{ display:flex; flex-direction:column; gap:8px; }
+  .moon-btn{
+    text-align:left; background:#ffffff08; border:1px solid var(--line); color:var(--ink); border-radius:4px;
+    padding:10px 12px; cursor:pointer; font-family:'IBM Plex Sans', sans-serif; font-size:13px;
+    transition:background .15s ease, border-color .15s ease;
+  }
+  .moon-btn:hover, .moon-btn.active{ background:#ffffff12; border-color:#ffffff30; }
+  .moon-btn .m-name{ font-weight:600; margin-right:8px; }
+  .moon-btn .m-fact{ color:var(--ink-dim); font-size:12.5px; }
+  .empty{ margin:auto; text-align:center; color:var(--ink-dim); font-size:13.5px; max-width:230px; line-height:1.6; }
+  .empty .big{ font-family:'Fraunces', serif; font-size:20px; color:var(--ink); display:block; margin-bottom:8px; }
+  .back-link{
+    background:none; border:none; color:var(--ink-dim); font-family:'IBM Plex Mono', monospace; font-size:11px;
+    cursor:pointer; padding:0; margin-bottom:14px; text-align:left; letter-spacing:.04em;
+  }
+  .back-link:hover{ color:var(--ink); }
+
+  footer{ margin-top:36px; padding-top:18px; border-top:1px solid var(--line); }
+  footer p{ font-size:11.5px; color:var(--ink-dim); font-family:'IBM Plex Mono', monospace; margin:0; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <p class="eyebrow">Now in three dimensions</p>
+      <h1>The Solar System — 3D</h1>
+    </div>
+    <p>Drag to orbit the camera, scroll to zoom, and click any planet or the Sun for its details.</p>
+  </header>
+
+  <p class="scale-note">Planet and orbit sizes are compressed for legibility, same as the 2D guide — this is a model to explore, <span>not a scale replica</span>.</p>
+
+  <div class="stage">
+    <div class="scene-frame">
+      <div class="loading" id="loadingMsg">loading scene…</div>
+      <div id="canvas-holder"></div>
+      <div class="controls-bar">
+        <button id="pauseBtn" title="Pause orbits">⏸ pause</button>
+        <label>speed <input type="range" id="speedSlider" min="0" max="3" step="0.1" value="1"></label>
+        <button id="resetBtn" title="Reset camera">⟲ reset view</button>
+      </div>
+      <div class="hint">drag · scroll · click a body</div>
+    </div>
+
+    <div class="panel" id="panel">
+      <div class="empty" id="emptyState">
+        <span class="big">Nothing selected</span>
+        Click a planet — or the Sun — in the 3D scene to see what it's made of, how it spins, and who orbits it.
+      </div>
+    </div>
+  </div>
+
+  <footer>
+    <p>FIELD GUIDE — 3D MODEL — THREE.JS, ONE FILE</p>
+  </footer>
+</div>
+
+<script>
+const DATA = {
+  sun: {
+    name:"The Sun", kind:"G-type main-sequence star", accent:"var(--sun)",
+    stats:[["Radius","696,340 km"],["Surface temp","~5,500 °C"],["Core temp","~15,000,000 °C"],["Age","~4.6 billion yrs"]],
+    desc:"A ball of plasma so large that 1.3 million Earths would fit inside it. It fuses roughly 600 million tons of hydrogen into helium every second, and the light leaving its core right now took about 100,000 years just to reach the surface before the 8 minutes it takes to reach us.",
+    moons:[]
+  },
+  mercury:{
+    name:"Mercury", kind:"Terrestrial planet", accent:"var(--mercury)",
+    stats:[["Radius","2,439 km"],["Distance","57.9M km"],["Day length","59 Earth days"],["Year length","88 Earth days"]],
+    desc:"The closest planet to the Sun has almost no atmosphere to hold heat, so it swings from 430°C in daylight to −180°C at night — the widest temperature range of any planet. It also has no moons.",
+    moons:[]
+  },
+  venus:{
+    name:"Venus", kind:"Terrestrial planet", accent:"var(--venus)",
+    stats:[["Radius","6,051 km"],["Distance","108.2M km"],["Day length","243 Earth days"],["Year length","225 Earth days"]],
+    desc:"Venus rotates backwards compared to most planets, and so slowly that its day is longer than its year. A runaway greenhouse effect from its thick CO₂ atmosphere makes it the hottest planet, at about 465°C, even though Mercury sits closer to the Sun.",
+    moons:[]
+  },
+  earth:{
+    name:"Earth", kind:"Terrestrial planet", accent:"var(--earth)",
+    stats:[["Radius","6,371 km"],["Distance","149.6M km"],["Day length","24 hours"],["Year length","365.25 days"]],
+    desc:"The only known planet with liquid water on its surface, plate tectonics, and life. Its single large moon is unusual — most moons are tiny compared to their planet, but ours is about a quarter of Earth's diameter.",
+    moons:[{name:"The Moon", fact:"Formed ~4.5 billion years ago, likely from debris after a Mars-sized body struck early Earth. It's slowly drifting away at about 3.8 cm per year."}]
+  },
+  mars:{
+    name:"Mars", kind:"Terrestrial planet", accent:"var(--mars)",
+    stats:[["Radius","3,389 km"],["Distance","227.9M km"],["Day length","24h 37m"],["Year length","687 Earth days"]],
+    desc:"Home to Olympus Mons, the largest volcano in the solar system at roughly three times the height of Everest, and Valles Marineris, a canyon system long enough to stretch across the continental United States.",
+    moons:[
+      {name:"Phobos", fact:"Orbits so close and fast it rises and sets twice a day. It's slowly spiraling inward and will likely be torn apart into a ring in 30–50 million years."},
+      {name:"Deimos", fact:"Smaller and smoother than Phobos, and slowly drifting away from Mars rather than falling toward it."}
+    ]
+  },
+  jupiter:{
+    name:"Jupiter", kind:"Gas giant", accent:"var(--jupiter)",
+    stats:[["Radius","69,911 km"],["Distance","778.5M km"],["Day length","9h 56m"],["Year length","11.9 Earth years"]],
+    desc:"The largest planet is more massive than every other planet combined, times two and a half. Its Great Red Spot is a storm wider than Earth that has raged for at least 190 years. It has at least 95 known moons.",
+    moons:[
+      {name:"Io", fact:"The most volcanically active body in the solar system, reshaped constantly by tidal heating from Jupiter's gravity."},
+      {name:"Europa", fact:"An icy shell likely hides a saltwater ocean underneath — one of the best candidates for life beyond Earth."},
+      {name:"Ganymede", fact:"The largest moon in the solar system, bigger than Mercury, and the only moon known to generate its own magnetic field."},
+      {name:"Callisto", fact:"One of the most heavily cratered surfaces known, essentially an unchanged record of 4 billion years of impacts."}
+    ]
+  },
+  saturn:{
+    name:"Saturn", kind:"Gas giant", accent:"var(--saturn)",
+    stats:[["Radius","58,232 km"],["Distance","1,434M km"],["Day length","10h 42m"],["Year length","29.4 Earth years"]],
+    desc:"Famous for its ring system, made of countless chunks of ice and rock ranging from dust-sized to house-sized. Saturn is the least dense planet — it would float in water, if you could find a bathtub big enough.",
+    moons:[
+      {name:"Titan", fact:"The only moon with a thick atmosphere and stable liquid on its surface — rivers and lakes of liquid methane and ethane."},
+      {name:"Enceladus", fact:"Geysers of water ice erupt from its south pole, fed by a subsurface ocean, and feed one of Saturn's rings."},
+      {name:"Mimas", fact:"A single enormous impact crater gives it a passing resemblance to a certain fictional space station."}
+    ]
+  },
+  uranus:{
+    name:"Uranus", kind:"Ice giant", accent:"var(--uranus)",
+    stats:[["Radius","25,362 km"],["Distance","2,871M km"],["Day length","17h 14m"],["Year length","84 Earth years"]],
+    desc:"Tipped over on its side at a 98° axial tilt, likely from an ancient collision, so it essentially rolls around the Sun rather than spinning upright. Its pale blue-green color comes from methane in its atmosphere.",
+    moons:[
+      {name:"Miranda", fact:"Has some of the tallest known cliffs in the solar system and a jumbled, patchwork surface suggesting it was shattered and reassembled."},
+      {name:"Titania", fact:"The largest Uranian moon, scarred by canyons that suggest past geological activity."},
+      {name:"Oberon", fact:"Heavily cratered and ancient, with one unusually tall mountain visible near its edge."}
+    ]
+  },
+  neptune:{
+    name:"Neptune", kind:"Ice giant", accent:"var(--neptune)",
+    stats:[["Radius","24,622 km"],["Distance","4,495M km"],["Day length","16h 6m"],["Year length","165 Earth years"]],
+    desc:"The windiest planet, with storms clocked over 2,000 km/h. It was the first planet located by mathematical prediction rather than direct observation, after astronomers noticed Uranus's orbit being tugged by something unseen.",
+    moons:[{name:"Triton", fact:"Orbits backwards relative to Neptune's rotation, strong evidence it's a captured Kuiper Belt object rather than a moon formed in place. It has active nitrogen geysers."}]
+  }
+};
+
+const PLANETS = [
+  { id:"mercury", radius:1.0,  orbit:14,  size:0.38, speed:0.90, spin:0.004 },
+  { id:"venus",   radius:1.0,  orbit:19,  size:0.62, speed:0.62, spin:0.001, retro:true },
+  { id:"earth",   radius:1.0,  orbit:25,  size:0.65, speed:0.50, spin:0.02, moons:[{d:1.4, s:0.16, sp:0.03}] },
+  { id:"mars",    radius:1.0,  orbit:31,  size:0.45, speed:0.40, spin:0.018, moons:[{d:0.9,s:0.06,sp:0.05},{d:1.15,s:0.05,sp:0.035}] },
+  { id:"jupiter", radius:1.0,  orbit:44,  size:2.4,  speed:0.21, spin:0.05, moons:[{d:3.0,s:0.16,sp:0.045},{d:3.6,s:0.14,sp:0.035},{d:4.3,s:0.19,sp:0.025},{d:5.1,s:0.18,sp:0.018}] },
+  { id:"saturn",  radius:1.0,  orbit:58,  size:2.0,  speed:0.155,spin:0.045, ring:true, moons:[{d:3.0,s:0.2,sp:0.02},{d:3.7,s:0.08,sp:0.03},{d:2.6,s:0.06,sp:0.04}] },
+  { id:"uranus",  radius:1.0,  orbit:70,  size:1.3,  speed:0.11, spin:0.03, tilt:1.71, moons:[{d:2.0,s:0.09,sp:0.03},{d:2.5,s:0.1,sp:0.022}] },
+  { id:"neptune", radius:1.0,  orbit:80,  size:1.25, speed:0.09, spin:0.03, moons:[{d:2.2,s:0.14,sp:-0.03}] }
+];
+
+// ---------- three.js scene ----------
+let scene, camera, renderer, controls, raycaster, mouse;
+let sunMesh, clickable = [];
+let simSpeed = 1, paused = false;
+let clock = new THREE.Clock();
+
+function cssVar(name){ return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }
+
+function init(){
+  const holder = document.getElementById('canvas-holder');
+  const w = holder.clientWidth, h = holder.clientHeight;
+
+  scene = new THREE.Scene();
+  camera = new THREE.PerspectiveCamera(50, w/h, 0.1, 2000);
+  camera.position.set(0, 45, 95);
+
+  renderer = new THREE.WebGLRenderer({ antialias:true, alpha:true });
+  renderer.setSize(w, h);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  holder.appendChild(renderer.domElement);
+
+  controls = new THREE.OrbitControls(camera, renderer.domElement);
+  controls.enableDamping = true;
+  controls.dampingFactor = 0.06;
+  controls.minDistance = 15;
+  controls.maxDistance = 260;
+
+  raycaster = new THREE.Raycaster();
+  mouse = new THREE.Vector2();
+
+  // starfield
+  const starGeo = new THREE.BufferGeometry();
+  const starCount = 3000;
+  const positions = new Float32Array(starCount*3);
+  for(let i=0;i<starCount;i++){
+    const r = 400 + Math.random()*600;
+    const theta = Math.random()*Math.PI*2;
+    const phi = Math.acos((Math.random()*2)-1);
+    positions[i*3]   = r*Math.sin(phi)*Math.cos(theta);
+    positions[i*3+1] = r*Math.cos(phi);
+    positions[i*3+2] = r*Math.sin(phi)*Math.sin(theta);
+  }
+  starGeo.setAttribute('position', new THREE.BufferAttribute(positions,3));
+  const starMat = new THREE.PointsMaterial({ color:0xffffff, size:1.1, sizeAttenuation:true, transparent:true, opacity:0.75 });
+  scene.add(new THREE.Points(starGeo, starMat));
+
+  // sun
+  const sunGeo = new THREE.SphereGeometry(4, 48, 48);
+  const sunMat = new THREE.MeshBasicMaterial({ color: 0xf4b860 });
+  sunMesh = new THREE.Mesh(sunGeo, sunMat);
+  sunMesh.userData.id = 'sun';
+  scene.add(sunMesh);
+  clickable.push(sunMesh);
+
+  const glowGeo = new THREE.SphereGeometry(5.6, 32, 32);
+  const glowMat = new THREE.MeshBasicMaterial({ color:0xf4b860, transparent:true, opacity:0.18, side:THREE.BackSide });
+  scene.add(new THREE.Mesh(glowGeo, glowMat));
+
+  const sunLight = new THREE.PointLight(0xfff2d9, 2.2, 0, 0);
+  scene.add(sunLight);
+  scene.add(new THREE.AmbientLight(0x404060, 0.55));
+
+  // orbit rings + planets
+  PLANETS.forEach(p => {
+    const ringGeo = new THREE.RingGeometry(p.orbit-0.05, p.orbit+0.05, 128);
+    const ringMat = new THREE.MeshBasicMaterial({ color:0xffffff, transparent:true, opacity:0.10, side:THREE.DoubleSide });
+    const ring = new THREE.Mesh(ringGeo, ringMat);
+    ring.rotation.x = Math.PI/2;
+    scene.add(ring);
+
+    const color = new THREE.Color(cssVar(`--${p.id}`) || '#ffffff');
+    const geo = new THREE.SphereGeometry(p.size, 32, 32);
+    const mat = new THREE.MeshStandardMaterial({ color, roughness:0.85, metalness:0.05 });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.userData.id = p.id;
+    mesh.position.set(p.orbit, 0, 0);
+    if(p.tilt) mesh.rotation.z = p.tilt;
+    scene.add(mesh);
+    clickable.push(mesh);
+    p.mesh = mesh;
+    p.angle = Math.random()*Math.PI*2;
+
+    if(p.ring){
+      const rGeo = new THREE.RingGeometry(p.size*1.4, p.size*2.3, 64);
+      const rMat = new THREE.MeshBasicMaterial({ color:0xe0c089, transparent:true, opacity:0.55, side:THREE.DoubleSide });
+      const sRing = new THREE.Mesh(rGeo, rMat);
+      sRing.rotation.x = Math.PI/2.4;
+      mesh.add(sRing);
+    }
+
+    if(p.moons){
+      p.moonMeshes = p.moons.map(m => {
+        const pivot = new THREE.Object3D();
+        mesh.add(pivot);
+        const mGeo = new THREE.SphereGeometry(m.s, 16, 16);
+        const mMat = new THREE.MeshStandardMaterial({ color:0xbbbbbb, roughness:0.9 });
+        const mMesh = new THREE.Mesh(mGeo, mMat);
+        mMesh.position.set(m.d, 0, 0);
+        pivot.add(mMesh);
+        pivot.rotation.y = Math.random()*Math.PI*2;
+        return { pivot, speed: m.sp };
+      });
+    }
+  });
+
+  window.addEventListener('resize', onResize);
+  renderer.domElement.addEventListener('click', onClick);
+  document.getElementById('pauseBtn').addEventListener('click', togglePause);
+  document.getElementById('speedSlider').addEventListener('input', e => simSpeed = parseFloat(e.target.value));
+  document.getElementById('resetBtn').addEventListener('click', () => {
+    controls.reset();
+    camera.position.set(0,45,95);
+  });
+
+  document.getElementById('loadingMsg').style.display = 'none';
+  animate();
+}
+
+function onResize(){
+  const holder = document.getElementById('canvas-holder');
+  const w = holder.clientWidth, h = holder.clientHeight;
+  camera.aspect = w/h; camera.updateProjectionMatrix();
+  renderer.setSize(w,h);
+}
+
+function togglePause(){
+  paused = !paused;
+  document.getElementById('pauseBtn').textContent = paused ? '▶ play' : '⏸ pause';
+}
+
+function onClick(event){
+  const rect = renderer.domElement.getBoundingClientRect();
+  mouse.x = ((event.clientX - rect.left)/rect.width)*2 - 1;
+  mouse.y = -((event.clientY - rect.top)/rect.height)*2 + 1;
+  raycaster.setFromCamera(mouse, camera);
+  const hits = raycaster.intersectObjects(clickable, false);
+  if(hits.length){
+    selectBody(hits[0].object.userData.id);
+  }
+}
+
+let highlighted = null;
+function highlight(id){
+  if(highlighted) highlighted.material.emissive && highlighted.material.emissive.set(0x000000);
+  const target = clickable.find(m => m.userData.id === id);
+  if(target && target.material.emissive){
+    target.material.emissive.set(0x333333);
+    highlighted = target;
+  }
+}
+
+function animate(){
+  requestAnimationFrame(animate);
+  const dt = clock.getDelta();
+  if(!paused){
+    PLANETS.forEach(p => {
+      p.angle += p.speed * 0.08 * simSpeed * dt * (p.retro ? -1 : 1);
+      p.mesh.position.x = Math.cos(p.angle) * p.orbit;
+      p.mesh.position.z = Math.sin(p.angle) * p.orbit;
+      p.mesh.rotation.y += p.spin * simSpeed;
+      if(p.moonMeshes) p.moonMeshes.forEach(m => m.pivot.rotation.y += m.speed * simSpeed);
+    });
+    sunMesh.rotation.y += 0.01 * simSpeed;
+  }
+  controls.update();
+  renderer.render(scene, camera);
+}
+
+// ---------- panel (same as 2D guide) ----------
+const panel = document.getElementById('panel');
+function selectBody(id, moonIndex){
+  const data = DATA[id];
+  if(!data) return;
+  highlight(id);
+
+  const statsHtml = data.stats.map(([label,value]) =>
+    `<div class="stat"><span class="label">${label}</span><span class="value">${value}</span></div>`).join('');
+
+  let moonsHtml = '';
+  if(data.moons.length){
+    moonsHtml = `<p class="moons-title">Notable moons (${data.moons.length})</p><div class="moon-list">` +
+      data.moons.map((m,i) => `
+        <button class="moon-btn${moonIndex===i ? ' active':''}" data-moon="${i}">
+          <span class="m-name">${m.name}</span><span class="m-fact">${moonIndex===i ? '' : 'tap for detail'}</span>
+          ${moonIndex===i ? `<div style="margin-top:6px; color:var(--ink-dim); font-size:12.5px; line-height:1.5;">${m.fact}</div>` : ''}
+        </button>`).join('') + `</div>`;
+  }
+
+  panel.innerHTML = `
+    <button class="back-link" id="backBtn">← back to overview</button>
+    <p class="panel-eyebrow" style="--accent:${data.accent}">${data.kind}</p>
+    <h2>${data.name}</h2>
+    <div class="stat-grid">${statsHtml}</div>
+    <p class="desc">${data.desc}</p>
+    ${moonsHtml}
+  `;
+
+  panel.querySelector('#backBtn').addEventListener('click', () => {
+    if(highlighted && highlighted.material.emissive) highlighted.material.emissive.set(0x000000);
+    highlighted = null;
+    panel.innerHTML = `<div class="empty"><span class="big">Nothing selected</span>Click a planet — or the Sun — in the 3D scene to see what it's made of, how it spins, and who orbits it.</div>`;
+  });
+
+  panel.querySelectorAll('.moon-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const i = parseInt(btn.dataset.moon, 10);
+      selectBody(id, moonIndex === i ? undefined : i);
+    });
+  });
+}
+
+if(typeof THREE === 'undefined'){
+  document.getElementById('loadingMsg').textContent = '3D library failed to load — check your internet connection and refresh.';
+} else {
+  init();
+}
+</script>
+</body>
+</html>
